@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4GAMES STORE</title>
+  <meta name="description" content="4GAMES STORE - متجر ألعاب PC وبكجات ستيم مع تسليم فوري ونظام نقاط ودفع CliQ" />
+  <meta name="theme-color" content="#050C1A" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%232563EB'/><text x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='Arial,sans-serif' font-weight='bold'>4G</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-[#050C1A] text-white">
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    const STORAGE_KEY = '4games_store_v11_db';
+    const SESSION_KEY = '4games_store_v11_session';
+
+    const steamImg = (appId) => `https://cdn.akamai.steamstatic.com/steam/apps/${appId}/header.jpg`;
+
+    const GAME_APP_IDS = {
+      'American Truck Simulator': 270880,
+      'Euro Truck Simulator 2': 227300,
+      'Farming Simulator 22': 1248130,
+      'Cities: Skylines': 255710,
+      'Call of Duty: Modern Warfare II': 1938090,
+      'Tomb Raider': 203160,
+      'God of War': 1593500,
+      'Elden Ring': 1245620,
+      'Sekiro: Shadows Die Twice': 814380,
+      'Black Myth: Wukong': 2358720,
+      'DOOM Eternal': 782330,
+      'Hogwarts Legacy': 990080,
+      'Red Dead Redemption 2': 1174180,
+      'The Last of Us Part I': 1888930,
+      "Marvel's Spider-Man Remastered": 1817070,
+      'Ghost of Tsushima DIRECTOR’S CUT': 2215430,
+      'Detroit: Become Human': 1222140,
+      'The Witcher 3: Wild Hunt': 292030,
+      'UNCHARTED: Legacy of Thieves Collection': 1659420,
+      'ARK: Survival Ascended': 2399830,
+      'ARK: Survival Evolved': 346110,
+      'Cyberpunk 2077': 1091500,
+      'Grand Theft Auto V': 271590,
+      'Rust': 252490,
+      'The Forest': 242760,
+      'Days Gone': 1259420,
+      'Horizon Zero Dawn': 1151640,
+      'Sons Of The Forest': 1326470,
+      'Palworld': 1623730,
+      'Forza Horizon 4': 1293830,
+      'Forza Horizon 5': 1551360,
+      'Assetto Corsa': 244210,
+      'BeamNG.drive': 284160,
+      'EA SPORTS FC 25': 2669320,
+      'EA SPORTS FC 24': 2195250,
+      'R.E.P.O.': 3241660,
+      'Wallpaper Engine': 431960,
+      'Resident Evil 4': 2050650,
+      'Resident Evil Village': 1196590,
+      'Phasmophobia': 739630,
+      'Lethal Company': 1966720,
+      'Outlast': 238320,
+      'Little Nightmares': 424840,
+      'Resident Evil 2 Remake': 883710,
+    };
+
+    const resolveGameImageByTitle = (title, fallbackAppId = 730) => {
+      if (!title) return steamImg(fallbackAppId);
+      if (GAME_APP_IDS[title]) return steamImg(GAME_APP_IDS[title]);
+      const lower = title.toLowerCase();
+      for (const [k, id] of Object.entries(GAME_APP_IDS)) {
+        if (lower.includes(k.toLowerCase()) || k.toLowerCase().includes(lower)) {
+          return steamImg(id);
+        }
+      }
+      return steamImg(fallbackAppId);
+    };
+
+    const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+    const formatJOD = (val) => `${Number(val || 0).toFixed(2)} JOD`;
+
+    const isOfferExpired = (p) => Boolean(p.promoExpiresAt && new Date(p.promoExpiresAt).getTime() <= Date.now());
+    const isOfferActive = (p) => Boolean(p.promoPrice !== null && p.promoPrice !== undefined && p.promoPrice < p.originalPrice && !isOfferExpired(p));
+    const getEffectivePrice = (p) => (isOfferActive(p) ? Number(p.promoPrice) : Number(p.originalPrice));
+    const getDiscountPct = (p) => {
+      const eff = getEffectivePrice(p);
+      if (!p.originalPrice || eff >= p.originalPrice) return 0;
+      return Math.round(((p.originalPrice - eff) / p.originalPrice) * 100);
+    };
+
+    const IconBadge = ({ label, className = '' }) => (
+      <span className={`inline-flex h-4 w-4 items-center justify-center text-[11px] leading-none ${className}`}>{label}</span>
+    );
+    const Gamepad2 = ({ className = '' }) => <IconBadge label="🎮" className={className} />;
+    const Sun = ({ className = '' }) => <IconBadge label="☀️" className={className} />;
+    const Moon = ({ className = '' }) => <IconBadge label="🌙" className={className} />;
+    const Globe = ({ className = '' }) => <IconBadge label="🌐" className={className} />;
+    const AlertCircle = ({ className = '' }) => <IconBadge label="⚠️" className={className} />;
+    const Star = ({ className = '' }) => <IconBadge label="★" className={className} />;
+    const Zap = ({ className = '' }) => <IconBadge label="⚡" className={className} />;
+    const Award = ({ className = '' }) => <IconBadge label="🏅" className={className} />;
+    const ShoppingCart = ({ className = '' }) => <IconBadge label="🛒" className={className} />;
+    const Eye = ({ className = '' }) => <IconBadge label="👁️" className={className} />;
+    const Shield = ({ className = '' }) => <IconBadge label="🛡️" className={className} />;
+    const LogOut = ({ className = '' }) => <IconBadge label="🚪" className={className} />;
+    const BarChart3 = ({ className = '' }) => <IconBadge label="📊" className={className} />;
+    const Package = ({ className = '' }) => <IconBadge label="📦" className={className} />;
+    const Flame = ({ className = '' }) => <IconBadge label="🔥" className={className} />;
+    const Tag = ({ className = '' }) => <IconBadge label="🏷️" className={className} />;
+    const MessageSquare = ({ className = '' }) => <IconBadge label="💬" className={className} />;
+    const KeyRound = ({ className = '' }) => <IconBadge label="🔑" className={className} />;
+    const Users = ({ className = '' }) => <IconBadge label="👥" className={className} />;
+    const Settings = ({ className = '' }) => <IconBadge label="⚙️" className={className} />;
+    const Plus = ({ className = '' }) => <IconBadge label="+" className={className} />;
+    const Minus = ({ className = '' }) => <IconBadge label="-" className={className} />;
+    const Upload = ({ className = '' }) => <IconBadge label="⬆️" className={className} />;
+    const Trash2 = ({ className = '' }) => <IconBadge label="🗑️" className={className} />;
+    const CheckSquare = ({ className = '' }) => <IconBadge label="☑️" className={className} />;
+    const Ban = ({ className = '' }) => <IconBadge label="🚫" className={className} />;
+    const Send = ({ className = '' }) => <IconBadge label="➤" className={className} />;
+    const Menu = ({ className = '' }) => <IconBadge label="☰" className={className} />;
+    const Gift = ({ className = '' }) => <IconBadge label="🎁" className={className} />;
+    const Lock = ({ className = '' }) => <IconBadge label="🔒" className={className} />;
+    const Check = ({ className = '' }) => <IconBadge label="✓" className={className} />;
+    const Copy = ({ className = '' }) => <IconBadge label="📋" className={className} />;
+    const Sparkles = ({ className = '' }) => <IconBadge label="✨" className={className} />;
+    const ChevronRight = ({ className = '' }) => <IconBadge label="›" className={className} />;
+    const ChevronLeft = ({ className = '' }) => <IconBadge label="‹" className={className} />;
+    const Cpu = ({ className = '' }) => <IconBadge label="💻" className={className} />;
+    const X = ({ className = '' }) => <IconBadge label="✕" className={className} />;
+    const CheckCircle = ({ className = '' }) => <IconBadge label="✅" className={className} />;
+    const Phone = ({ className = '' }) => <IconBadge label="📞" className={className} />;
+
+    const GameCover = ({ src, alt, titleForLookup, className = '', accent = 'from-[#0B224B] via-[#0A162E] to-[#050C1A]' }) => {
+      const [failed, setFailed] = useState(false);
+      const resolvedSrc = src || resolveGameImageByTitle(titleForLookup || alt);
+
+      if (!resolvedSrc || failed) {
+        return (
+          <div className={`flex flex-col items-center justify-center bg-gradient-to-br ${accent} p-4 text-center ${className}`}>
+            <Gamepad2 className="h-10 w-10 text-[#3B82F6]/80" />
+            <span className="mt-2 line-clamp-2 text-xs font-extrabold text-white/90">{alt}</span>
+          </div>
+        );
+      }
+
+      return (
+        <img
+          src={resolvedSrc}
+          alt={alt}
+          loading="lazy"
+          onError={() => setFailed(true)}
+          className={`object-cover ${className}`}
+        />
+      );
+    };
+
+    const BrandLogo = ({ size = 'md', customLogo = '' }) => {
+      const height = size === 'sm' ? 32 : size === 'lg' ? 54 : 42;
+      if (customLogo) {
+        return (
+          <div className="inline-flex items-center select-none rounded-xl border border-[#2563EB]/30 bg-white/95 px-2.5 py-1 shadow-[0_0_16px_rgba(37,99,235,0.3)]">
+            <img src={customLogo} alt="Store Logo" style={{ height }} className="w-auto object-contain" />
+          </div>
+        );
+      }
+      return (
+        <div className="inline-flex items-center select-none rounded-xl border border-[#2563EB]/30 bg-white/95 px-2.5 py-1 shadow-[0_0_16px_rgba(37,99,235,0.3)] transition hover:shadow-[0_0_22px_rgba(59,130,246,0.5)]">
+          <svg height={height} viewBox="0 0 180 86" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="fgNavyMain" x1="0" y1="0" x2="180" y2="86" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#0B224B" />
+                <stop offset="55%" stopColor="#1D4ED8" />
+                <stop offset="100%" stopColor="#0B224B" />
+              </linearGradient>
+            </defs>
+            <path d="M42 36L54 14C58 7 65 4 74 4H98L90 16H74C70 16 66 18 64 22L56 36H42Z" fill="url(#fgNavyMain)" />
+            <path d="M110 4H142L128 36H114L124 14H106L110 4Z" fill="url(#fgNavyMain)" />
+            <path d="M24 52H106L94 64H40L32 72H76L68 82H10L24 52Z" fill="url(#fgNavyMain)" />
+            <path d="M126 52H150L136 74C132 80 124 82 114 82H84L94 70H116C121 70 124 68 126 64L134 52Z" fill="url(#fgNavyMain)" />
+            <text x="90" y="33" textAnchor="middle" fill="#050C1A" fontFamily="Rajdhani, Cairo, sans-serif" fontWeight="900" fontSize="30">4</text>
+            <text x="90" y="50" textAnchor="middle" fill="#050C1A" fontFamily="Rajdhani, Cairo, sans-serif" fontWeight="900" fontSize="20" letterSpacing="3">GAMES</text>
+            <text x="90" y="63" textAnchor="middle" fill="#0B224B" fontFamily="Rajdhani, Cairo, sans-serif" fontWeight="800" fontSize="11" letterSpacing="5">STORE</text>
+          </svg>
+        </div>
+      );
+    };
+
+    const futureDate = (days, hours = 0) => new Date(Date.now() + days * 86400000 + hours * 3600000).toISOString();
+    const pastDate = (hours = 12) => new Date(Date.now() - hours * 3600000).toISOString();
+
+    const makeProduct = (
+      id, appId, title, titleAr, category, platform, originalPrice, promoPrice,
+      rating, reviewsCount, badge = 'STEAM', featured = false, hotDeal = false,
+      eligibleForB2G1 = true, pointsCost = null, earnPoints = null, extra = {}
+    ) => {
+      const effective = promoPrice !== null && promoPrice < originalPrice ? promoPrice : originalPrice;
+      return {
+        id,
+        title,
+        titleAr,
+        image: resolveGameImageByTitle(title, appId),
+        category,
+        platform,
+        originalPrice,
+        promoPrice,
+        promoExpiresAt: promoPrice !== null && promoPrice < originalPrice ? futureDate(3, (appId % 16) + 1) : null,
+        rating,
+        reviewsCount,
+        inStock: extra.inStock !== undefined ? extra.inStock : true,
+        stock: 50,
+        unlimited: true,
+        featured,
+        hotDeal,
+        instantDelivery: true,
+        eligibleForB2G1,
+        pointsCost: pointsCost ?? Math.max(5, Math.round(effective * 2)),
+        earnPoints: earnPoints ?? Math.max(1, Math.round(effective * 1)),
+        accent: 'from-[#102A5C] via-[#0A162E] to-[#050C1A]',
+        badge,
+        descAr: `نسخة رقمية أصلية من لعبة ${titleAr} مع تسليم فوري ودعم فني مباشر.`,
+        descEn: `Original digital edition of ${title} with instant delivery and direct support.`,
+        reqMin: extra.reqMin || 'CPU: Intel i5 / Ryzen 5 | RAM: 8-16 GB | GPU: GTX 1060+ | Storage: 50+ GB',
+        keys: [`4GMS-${appId}-XXXX`],
+        accountEmail: extra.accountEmail || `vault.${appId}@4games.jo`,
+        accountPassword: extra.accountPassword || `4G@${appId}#Pass`,
+        accountName: extra.accountName || `${title} Account`,
+        ...extra,
+      };
+    };
+
+    const createInitialData = () => ({
+      settings: {
+        storeName: '4GAMES STORE',
+        customLogo: '',
+        whatsapp: '0796875520',
+        currency: 'JOD',
+        defaultLang: 'ar',
+        heroTitleEn: 'WELCOME TO 4GAMES STORE',
+        heroTitleAr: 'مرحباً بك في 4GAMES STORE',
+        heroSubtitleEn: 'Your Ultimate Gaming Destination. Discover Amazing Games & Exclusive Deals.',
+        heroSubtitleAr: 'وجهتك الأولى لعالم الألعاب. اكتشف أقوى الألعاب بأفضل الأسعار وعروض حصرية.',
+        tickerAr: '⚡ تسليم فوري + لوحة تحكم خاصة + عرض لعبتين والثالثة هدية مجاناً! 🎮 تابعنا على إنستغرام للحصول على العروض الحصرية 🔥',
+        tickerEn: '⚡ Instant Delivery + Exclusive Account Dashboard + Buy 2 Games Get 1 FREE! 🎮 Follow us on Instagram for exclusive deals 🔥',
+        policies: {
+          exchangeAr: 'يمكن استبدال الحساب خلال 24 ساعة من الشراء فقط في حال وجود مشكلة تقنية مثبتة في بيانات الدخول ولم يتم تغيير كلمة المرور أو الإيميل.',
+          exchangeEn: 'Accounts can be exchanged within 24 hours of purchase only if there is a verified technical issue with the login credentials and credentials have not been altered.',
+          refundAr: 'لا يمكن استرجاع الأموال بعد فك قفل بيانات الحساب وتسليمها (الإيميل وكلمة السر). يتم الاسترجاع فقط في حال عدم توفر اللعبة قبل التسليم أو تعذر التبديل.',
+          refundEn: 'Refunds are not available once account credentials (email & password) have been unlocked and delivered. Refunds apply only if a game is unavailable prior to delivery.',
+        },
+        cliq: {
+          cliqAlias: '4GAMESJO',
+          cliqBankName: 'Arab Bank / Jordan',
+          cliqRedirectUrl: 'https://www.cliq.jo',
+          cliqInstructionsAr: 'حوّل المبلغ عبر تطبيق البنك (CliQ) إلى الاسم المستعار الموضح، ثم أدخل رقم الحوالة أو اسم المحوّل بالأسفل ليقوم الأدمن بمراجعتها وقبولها.',
+          cliqInstructionsEn: 'Transfer the exact amount via CliQ using the alias shown, then enter your transfer reference or sender name below for admin verification.',
+        },
+      },
+      coupons: [
+        { id: 'c1', code: '4GAMES10', type: 'percent', value: 10, minOrder: 0, active: true },
+        { id: 'c2', code: 'WELCOME2', type: 'fixed', value: 2, minOrder: 10, active: false },
+      ],
+      orders: [
+        {
+          id: 'ORD-4G-1001',
+          customerName: 'أحمد العلي',
+          email: 'ahmad@example.com',
+          phone: '0791234567',
+          country: 'Jordan',
+          transferRef: 'CLIQ-998811 - أحمد العلي',
+          items: [
+            {
+              productId: 'g29',
+              title: 'Hogwarts Legacy',
+              titleAr: 'هوجورتس ليجاسي',
+              price: 6.99,
+              qty: 1,
+              key: 'HGWT-4GMS-9912',
+              accountName: 'Hogwarts Legacy Account',
+              accountEmail: 'vault.990080@4games.jo',
+              accountPassword: '4G@990080#Pass',
+            },
+          ],
+          subtotal: 6.99,
+          discount: 0,
+          total: 6.99,
+          paymentMethod: 'cliq',
+          status: 'completed',
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      loyalty: {
+        enabled: true,
+        minRedeemPoints: 5,
+        pointValueJod: 0.1,
+        referralBonusPoints: 10,
+      },
+      popup: {
+        enabled: true,
+        badgeAr: 'عرض لفترة محدودة',
+        badgeEn: 'LIMITED TIME OFFER',
+        titleAr: 'اشترِ لعبتين واحصل على الثالثة مجاناً!',
+        titleEn: 'BUY 2 GAMES AND GET THE THIRD GAME FREE!',
+        descAr: 'اختر أي لعبتين مؤهلتين من متجرنا وستحصل على اللعبة الثالثة الأقل سعراً مجاناً تلقائياً في السلة!',
+        descEn: 'Choose any two eligible games from our store and receive the third lowest-priced eligible game FREE automatically in your cart!',
+        eligibleProductIds: ['g29', 'g40', 'g14', 'g18', 'g23'],
+      },
+      categories: [
+        { id: 'bundles', nameAr: 'بكج ألعاب (+25 لعبة)', nameEn: 'Game Bundles (25+)', icon: '🎁', enabled: true, cover: steamImg(1091500), accent: 'from-purple-900/80 via-[#0A162E]/85 to-[#050C1A]/95' },
+        { id: 'simulation', nameAr: 'المحاكاة', nameEn: 'Simulation', icon: '🛩️', enabled: true, cover: steamImg(227300), accent: 'from-amber-900/70 via-[#0A162E]/85 to-[#050C1A]/95' },
+        { id: 'adventure', nameAr: 'ألعاب التختيم والمغامرات', nameEn: 'Story & Adventure', icon: '🧭', enabled: true, cover: steamImg(1174180), accent: 'from-red-900/75 via-[#0A162E]/85 to-[#050C1A]/95' },
+        { id: 'action', nameAr: 'ألعاب الأكشن', nameEn: 'Action', icon: '⚔️', enabled: true, cover: steamImg(1938090), accent: 'from-blue-900/80 via-[#0A162E]/85 to-[#050C1A]/95' },
+        { id: 'racing', nameAr: 'سيارات وسباق', nameEn: 'Racing', icon: '🏎️', enabled: true, cover: steamImg(1293830), accent: 'from-cyan-900/75 via-[#0A162E]/85 to-[#050C1A]/95' },
+        { id: 'open-world', nameAr: 'سيرفايفل وعالم مفتوح', nameEn: 'Survival & Open World', icon: '🏕️', enabled: true, cover: steamImg(242760), accent: 'from-emerald-900/70 via-[#0A162E]/85 to-[#050C1A]/95' },
+        { id: 'sports', nameAr: 'ألعاب الرياضة', nameEn: 'Sports', icon: '⚽', enabled: true, cover: steamImg(2669320), accent: 'from-sky-900/75 via-[#0A162E]/85 to-[#050C1A]/95' },
+        { id: 'horror-other', nameAr: 'ألعاب الرعب وأخرى', nameEn: 'Horror & Other', icon: '👻', enabled: true, cover: steamImg(3241660), accent: 'from-slate-800/80 via-[#0A162E]/85 to-[#050C1A]/95' },
+      ],
+      platforms: [
+        { id: 'steam', nameAr: 'ستيم', nameEn: 'Steam', status: 'available' },
+        { id: 'playstation', nameAr: 'سوني', nameEn: 'PlayStation', status: 'coming_soon' },
+        { id: 'epic', nameAr: 'ايبك قيمز', nameEn: 'Epic Games', status: 'available' },
+        { id: 'ubisoft', nameAr: 'يوبي سوفت', nameEn: 'Ubisoft', status: 'available' },
+      ],
+      products: [
+        makeProduct('b1', 1091500, 'Mega Steam Bundle (25+ Games)', 'بكج ستيم العملاق (أكثر من 25 لعبة)', 'bundles', 'steam', 120.000, 19.990, 5.0, 412, '25+ BUNDLE', true, true, false, 40, 20),
+        makeProduct('b2', 1174180, 'Open World Legends Bundle (30+ Games)', 'بكج أساطير العالم المفتوح (+30 لعبة)', 'bundles', 'steam', 140.000, 24.990, 4.9, 289, '30+ BUNDLE', false, true, false, 50, 25),
+        makeProduct('b3', 1938090, 'Action & FPS Mega Pack (25+ Games)', 'بكج الأكشن والتصويب (+25 لعبة)', 'bundles', 'steam', 110.000, 17.990, 4.9, 234, '25+ BUNDLE', false, false, false, 36, 18),
+        makeProduct('b4', 227300, 'Simulation & Racing Pack (25+ Games)', 'بكج المحاكاة والسباق (+25 لعبة)', 'bundles', 'steam', 95.000, 14.990, 4.8, 176, '25+ BUNDLE', false, false, false, 30, 15),
+        makeProduct('b5', 1593500, 'Sony PlayStation PC Bundle (5 Hits)', 'بكج حصريات سوني على PC (5 ألعاب)', 'bundles', 'steam', 150.000, 18.990, 5.0, 312, 'SONY BUNDLE', true, true, false, 38, 19),
+        makeProduct('b6', 2050650, 'Resident Evil Ultimate Collection', 'بكج ريزدنت إيفل الشامل', 'bundles', 'steam', 95.000, 12.990, 4.9, 205, 'HORROR BUNDLE', false, true, false, 26, 13),
+
+        makeProduct('g1', 270880, 'American Truck Simulator', 'أمريكان تراك سيميوليتر', 'simulation', 'steam', 14.990, 4.990, 4.8, 88, 'SIMULATION'),
+        makeProduct('g19', 227300, 'Euro Truck Simulator 2', 'يورو تراك سيميوليتر 2', 'simulation', 'steam', 14.990, 3.990, 4.9, 275, 'BEST SELLER'),
+        makeProduct('g51', 1248130, 'Farming Simulator 22', 'فارمنج سيميوليتر 22', 'simulation', 'steam', 22.000, 5.990, 4.8, 142, 'SIMULATION'),
+        makeProduct('g52', 255710, 'Cities: Skylines', 'سيتيز: سكاي لاينز', 'simulation', 'steam', 19.000, 3.990, 4.9, 210, 'SIMULATION'),
+
+        makeProduct('g9', 1938090, 'Call of Duty: Modern Warfare II', 'كول أوف ديوتي: مودرن وارفير 2', 'action', 'steam', 49.000, 14.990, 4.6, 148, 'ACTION', true, true),
+        makeProduct('g47', 203160, 'Tomb Raider', 'تومب رايدر', 'action', 'steam', 12.000, 2.490, 4.9, 212, 'ADVENTURE'),
+        makeProduct('g53', 1593500, 'God of War', 'جود أوف وار (God of War)', 'action', 'steam', 35.000, 6.990, 5.0, 480, 'ACTION', true, true),
+        makeProduct('g54', 1245620, 'Elden Ring', 'إلدن رينج (Elden Ring)', 'action', 'steam', 42.000, 7.990, 5.0, 620, 'ACTION', true, true),
+        makeProduct('g55', 814380, 'Sekiro: Shadows Die Twice', 'سيكيرو: شادوز داي توايس', 'action', 'steam', 40.000, 5.490, 4.9, 310, 'ACTION'),
+        makeProduct('g56', 2358720, 'Black Myth: Wukong', 'بلاك ميث: ووكونج', 'action', 'steam', 45.000, 8.990, 5.0, 390, 'ACTION', true, true),
+        makeProduct('g71', 782330, 'DOOM Eternal', 'دوم إتيرنال (DOOM Eternal)', 'action', 'steam', 32.000, 3.990, 4.9, 310, 'ACTION'),
+
+        makeProduct('g29', 990080, 'Hogwarts Legacy', 'هوجورتس ليجاسي', 'adventure', 'steam', 38.900, 6.990, 4.9, 128, 'DELUXE EDITION', true, true),
+        makeProduct('g40', 1174180, 'Red Dead Redemption 2', 'ريد ديد ريدمبشن 2', 'adventure', 'steam', 43.420, 2.830, 5.0, 340, 'MASTERPIECE', true, true),
+        makeProduct('g57', 1888930, 'The Last of Us Part I', 'ذا لاست أوف أس بارت 1', 'adventure', 'steam', 44.000, 6.490, 4.9, 275, 'STORY'),
+        makeProduct('g58', 1817070, "Marvel's Spider-Man Remastered", 'سبايدر مان ريماسترد', 'adventure', 'steam', 42.000, 5.990, 4.9, 360, 'STORY'),
+        makeProduct('g66', 2215430, 'Ghost of Tsushima DIRECTOR’S CUT', 'شبح تسوشيما (Ghost of Tsushima)', 'adventure', 'steam', 42.000, 7.990, 5.0, 410, 'STORY', true, true),
+        makeProduct('g67', 1222140, 'Detroit: Become Human', 'ديترويت: بيكم هيومن', 'adventure', 'steam', 28.000, 3.990, 4.9, 320, 'STORY', false, true),
+        makeProduct('g68', 292030, 'The Witcher 3: Wild Hunt', 'ذا ويتشر 3: وايلد هانت', 'adventure', 'steam', 25.000, 2.990, 5.0, 590, 'MASTERPIECE'),
+        makeProduct('g72', 1659420, 'UNCHARTED: Legacy of Thieves Collection', 'أنشارتد: مجموعة إرث اللصوص', 'adventure', 'steam', 35.000, 4.990, 4.9, 215, 'STORY'),
+
+        makeProduct('g2', 2399830, 'ARK: Survival Ascended', 'آرك: سرفايفل أسينديد', 'open-world', 'steam', 32.000, 9.990, 4.5, 76, 'NEXT-GEN', false, false, true, 18, 10, { inStock: false }),
+        makeProduct('g3', 346110, 'ARK: Survival Evolved', 'آرك: سرفايفل إيفولفد', 'open-world', 'steam', 12.000, 3.990, 4.7, 134, 'SURVIVAL', false, false, true, 8, 4, { promoExpiresAt: pastDate(6) }),
+        makeProduct('g14', 1091500, 'Cyberpunk 2077', 'سايبربانك 2077', 'open-world', 'steam', 36.500, 4.950, 4.7, 164, 'PHANTOM READY', true, true),
+        makeProduct('g25', 271590, 'Grand Theft Auto V', 'جراند ثفت أوتو 5 (GTA V)', 'open-world', 'steam', 21.000, 5.490, 4.9, 512, 'PREMIUM ONLINE', false, true),
+        makeProduct('g42', 252490, 'Rust', 'رست (Rust)', 'open-world', 'steam', 28.000, 10.990, 4.7, 290, 'MULTIPLAYER'),
+        makeProduct('g44', 242760, 'The Forest', 'ذا فورست', 'open-world', 'steam', 15.000, 3.490, 4.8, 260, 'CO-OP HORROR'),
+        makeProduct('g69', 1259420, 'Days Gone', 'دايز جون (Days Gone)', 'open-world', 'steam', 35.000, 4.490, 4.8, 280, 'OPEN WORLD'),
+        makeProduct('g70', 1151640, 'Horizon Zero Dawn', 'هورايزن زيرو داون', 'open-world', 'steam', 35.000, 4.990, 4.8, 240, 'OPEN WORLD'),
+        makeProduct('g73', 1326470, 'Sons Of The Forest', 'سنز أوف ذا فورست', 'open-world', 'steam', 22.000, 4.490, 4.8, 260, 'CO-OP'),
+        makeProduct('g74', 1623730, 'Palworld', 'بال وورلد (Palworld)', 'open-world', 'steam', 22.000, 4.990, 4.8, 390, 'TRENDING'),
+
+        makeProduct('g23', 1293830, 'Forza Horizon 4', 'فورزا هورايزون 4', 'racing', 'steam', 35.000, 6.990, 4.8, 174, 'RACING', true, true),
+        makeProduct('g59', 1551360, 'Forza Horizon 5', 'فورزا هورايزون 5', 'racing', 'steam', 42.000, 8.990, 4.9, 310, 'RACING', false, true),
+        makeProduct('g60', 244210, 'Assetto Corsa', 'أسيتو كورسا', 'racing', 'steam', 16.000, 3.990, 4.8, 195, 'RACING'),
+        makeProduct('g61', 284160, 'BeamNG.drive', 'بيم إن جي درايف', 'racing', 'steam', 19.000, 4.990, 4.9, 240, 'RACING'),
+
+        makeProduct('g18', 2669320, 'EA SPORTS FC 25', 'فيفا EA SPORTS FC 25', 'sports', 'steam', 49.900, 13.990, 4.7, 230, 'SPORTS', true, true),
+        makeProduct('g62', 2195250, 'EA SPORTS FC 24', 'فيفا EA SPORTS FC 24', 'sports', 'steam', 39.900, 8.990, 4.7, 198, 'SPORTS'),
+
+        makeProduct('g37', 3241660, 'R.E.P.O.', 'آر إي بي أو (R.E.P.O.)', 'horror-other', 'steam', 8.000, 3.490, 4.8, 91, 'TRENDING', false, true),
+        makeProduct('g50', 431960, 'Wallpaper Engine', 'وول بيبر إنجن', 'horror-other', 'steam', 4.500, 2.490, 5.0, 540, 'UTILITY'),
+        makeProduct('g63', 2050650, 'Resident Evil 4', 'ريزدنت إيفل 4 ريميك', 'horror-other', 'steam', 39.000, 6.490, 5.0, 385, 'HORROR', false, true),
+        makeProduct('g64', 1196590, 'Resident Evil Village', 'ريزدنت إيفل فيلج', 'horror-other', 'steam', 29.000, 4.990, 4.9, 270, 'HORROR'),
+        makeProduct('g65', 739630, 'Phasmophobia', 'فازموفوبيا', 'horror-other', 'steam', 14.000, 3.990, 4.8, 320, 'HORROR'),
+        makeProduct('g75', 1966720, 'Lethal Company', 'ليثال كومباني', 'horror-other', 'steam', 8.000, 2.990, 4.9, 430, 'CO-OP HORROR'),
+        makeProduct('g76', 238320, 'Outlast', 'أوت لاست (Outlast)', 'horror-other', 'steam', 12.000, 1.990, 4.8, 275, 'HORROR'),
+        makeProduct('g77', 424840, 'Little Nightmares', 'ليتل نايتميرز', 'horror-other', 'steam', 14.000, 2.490, 4.9, 220, 'HORROR'),
+        makeProduct('g78', 883710, 'Resident Evil 2 Remake', 'ريزدنت إيفل 2 ريميك', 'horror-other', 'steam', 28.000, 3.990, 4.9, 340, 'HORROR'),
+      ],
+      customers: [
+        {
+          id: 'owner-1',
+          name: 'Owner Admin',
+          email: 'owner.4games@secure-admin.jo',
+          password: '4G#Owner!2026$Secure',
+          role: 'admin',
+          isAdmin: true,
+          adminRole: 'Super Admin',
+          verified: true,
+          points: 50,
+          totalEarned: 50,
+          totalRedeemed: 0,
+          referralCode: '4G-OWNER',
+          referredBy: null,
+          referralRewarded: false,
+          status: 'active',
+          redeemedGames: [],
+          pointsHistory: [
+            { id: 'ph-init', type: 'bonus', label: 'رصيد ترحيبي لحساب المالك', amount: 50, date: new Date().toLocaleDateString() },
+          ],
+        },
+      ],
+      staff: [
+        { id: 's1', name: 'Owner Admin', email: 'owner.4games@secure-admin.jo', role: 'Super Admin', active: true },
+      ],
+      reviews: [
+        {
+          id: 'r1',
+          productId: 'g29',
+          productTitle: 'Hogwarts Legacy',
+          customerName: 'أحمد العلي',
+          customerEmail: 'ahmad@example.com',
+          rating: 5,
+          text: 'تسليم فوري حقيقي وأسعار خيالية! أنصح بالمتجر بشدة.',
+          date: '2026-12-20',
+          approved: true,
+        },
+      ],
+      supportChats: [
+        {
+          id: 'chat-demo',
+          customerEmail: 'ahmad@example.com',
+          customerName: 'أحمد العلي',
+          resolved: false,
+          messages: [
+            { id: 'm1', sender: 'customer', text: 'السلام عليكم، هل لعبة Hogwarts Legacy متوفرة حالياً؟', time: '12:00' },
+            { id: 'm2', sender: 'admin', text: 'وعليكم السلام! نعم متوفرة وتسليم فوري بعد تأكيد تحويل كليك.', time: '12:02' },
+          ],
+        },
+      ],
+      auditLog: [
+        { id: 'a1', time: '00:13', user: 'Owner Admin', action: 'Initialized 4GAMES STORE v11 Blue Navy Edition.' },
+      ],
+    });
+
+    function App() {
+      const [db, setDb] = useState(() => {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) return JSON.parse(saved);
+        } catch (e) {
+          console.error('Failed to load store data', e);
+        }
+        return createInitialData();
+      });
+
+      useEffect(() => {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+        } catch (e) {
+          console.error('Failed to save store data', e);
+        }
+      }, [db]);
+
+      const [currentUserEmail, setCurrentUserEmail] = useState(() => {
+        try { return localStorage.getItem(SESSION_KEY) || null; } catch { return null; }
+      });
+
+      useEffect(() => {
+        try {
+          if (currentUserEmail) localStorage.setItem(SESSION_KEY, currentUserEmail);
+          else localStorage.removeItem(SESSION_KEY);
+        } catch {}
+      }, [currentUserEmail]);
+
+      const [lang, setLang] = useState(db.settings.defaultLang || 'ar');
+      const [theme, setTheme] = useState('dark');
+      const isAr = lang === 'ar';
+      const isDark = theme === 'dark';
+
+      const [authMode, setAuthMode] = useState('login');
+      const [authName, setAuthName] = useState('');
+      const [authEmail, setAuthEmail] = useState('');
+      const [authPassword, setAuthPassword] = useState('');
+      const [authConfirmPassword, setAuthConfirmPassword] = useState('');
+      const [authError, setAuthError] = useState('');
+
+      const [view, setView] = useState('home');
+      const [adminTab, setAdminTab] = useState('overview');
+      const [cart, setCart] = useState([]);
+      const [appliedCoupon, setAppliedCoupon] = useState(null);
+      const [couponInput, setCouponInput] = useState('');
+      const [redeemPointsActive, setRedeemPointsActive] = useState(false);
+
+      const [searchQuery, setSearchQuery] = useState('');
+      const [filterCategory, setFilterCategory] = useState('all');
+      const [filterPlatform, setFilterPlatform] = useState('all');
+      const [filterUnder5, setFilterUnder5] = useState(false);
+      const [filterOfflineOnly, setFilterOfflineOnly] = useState(false);
+      const [sortBy, setSortBy] = useState('popular');
+      const [selectedProduct, setSelectedProduct] = useState(null);
+      const [miniCartToast, setMiniCartToast] = useState(null);
+      const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+      const [notification, setNotification] = useState(null);
+      const [policyModal, setPolicyModal] = useState(null);
+      const [copiedField, setCopiedField] = useState(null);
+
+      const [cliqGatewayOrder, setCliqGatewayOrder] = useState(null);
+      const [transferRefInput, setTransferRefInput] = useState('');
+      const [credentialsModalOrder, setCredentialsModalOrder] = useState(null);
+
+      const [adminGameSearch] = useState('');
+      const [adminGameStockFilter] = useState('all');
+      const [newGameTitle, setNewGameTitle] = useState('');
+      const [newGameCategory, setNewGameCategory] = useState('action');
+      const [newGamePrice, setNewGamePrice] = useState('9.99');
+      const [newGamePointsCost, setNewGamePointsCost] = useState('10');
+      const [newGameEarnPoints, setNewGameEarnPoints] = useState('5');
+      const [newGameImageUrl, setNewGameImageUrl] = useState('');
+      const [newGameAccEmail, setNewGameAccEmail] = useState('');
+      const [newGameAccPassword, setNewGameAccPassword] = useState('');
+      const [newGameAccName, setNewGameAccName] = useState('');
+
+      const [offerSearch] = useState('');
+      const [offerFilter] = useState('all');
+      const [offerGameId, setOfferGameId] = useState('g14');
+      const [offerPromoPrice, setOfferPromoPrice] = useState('3.99');
+      const [offerDurationHours, setOfferDurationHours] = useState('48');
+
+      const [newCouponCode, setNewCouponCode] = useState('');
+      const [newCouponType, setNewCouponType] = useState('percent');
+      const [newCouponValue, setNewCouponValue] = useState('10');
+      const [newCouponMinOrder, setNewCouponMinOrder] = useState('0');
+
+      const [newAdminEmail, setNewAdminEmail] = useState('');
+      const [newAdminRole] = useState('Store Manager');
+
+      const [supportDrawerOpen, setSupportDrawerOpen] = useState(false);
+      const [customerChatInput, setCustomerChatInput] = useState('');
+      const [selectedChatEmail, setSelectedChatEmail] = useState(null);
+      const [adminChatInput, setAdminChatInput] = useState('');
+
+      const [reviewModalProduct, setReviewModalProduct] = useState(null);
+      const [reviewRating, setReviewRating] = useState(5);
+      const [reviewText, setReviewText] = useState('');
+
+      const currentUser = useMemo(() => {
+        if (!currentUserEmail) return null;
+        return db.customers.find((c) => c.email.toLowerCase() === currentUserEmail.toLowerCase()) || null;
+      }, [db.customers, currentUserEmail]);
+
+      const isAdminUser = Boolean(
+        currentUser && (currentUser.isAdmin || db.staff.some((s) => s.email.toLowerCase() === currentUser.email.toLowerCase() && s.active))
+      );
+
+      const featuredProducts = useMemo(() => db.products.filter((p) => p.featured), [db.products]);
+      const [featuredIdx, setFeaturedIdx] = useState(0);
+      useEffect(() => {
+        if (featuredProducts.length <= 1) return;
+        const id = setInterval(() => {
+          setFeaturedIdx((i) => (i + 1) % featuredProducts.length);
+        }, 5500);
+        return () => clearInterval(id);
+      }, [featuredProducts.length]);
+
+      const notify = (msg, type = 'success') => {
+        setNotification({ msg, type });
+        setTimeout(() => setNotification(null), 4000);
+      };
+
+      const handleCopy = (text, fieldKey) => {
+        try {
+          navigator.clipboard.writeText(text);
+        } catch {
+          const el = document.createElement('textarea');
+          el.value = text;
+          document.body.appendChild(el);
+          el.select();
+          document.execCommand('copy');
+          document.body.removeChild(el);
+        }
+        setCopiedField(fieldKey);
+        notify(isAr ? 'تم النسخ بنجاح!' : 'Copied to clipboard!');
+        setTimeout(() => setCopiedField(null), 2000);
+      };
+
+      const logAudit = (action, user = currentUser?.email || 'System') => {
+        const entry = {
+          id: 'a' + Date.now(),
+          time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+          user,
+          action,
+        };
+        setDb((prev) => ({ ...prev, auditLog: [entry, ...prev.auditLog].slice(0, 40) }));
+      };
+
+      const handleImageFileUpload = (file, onDone) => {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          if (e.target?.result) onDone(String(e.target.result));
+        };
+        reader.readAsDataURL(file);
+      };
+
+      const buyWithPoints = (product) => {
+        if (!currentUser || !product) return;
+        if (!product.inStock) {
+          notify(isAr ? 'هذه اللعبة غير متوفرة حالياً.' : 'This game is currently out of stock.', 'error');
+          return;
+        }
+        const cost = Math.max(1, Number(product.pointsCost) || 10);
+        const currentPts = Number(currentUser.points) || 0;
+        if (currentPts < cost) {
+          notify(
+            isAr
+              ? `رصيدك غير كافٍ! تحتاج ${cost} نقطة ولديك حالياً ${currentPts} نقطة.`
+              : `Insufficient points! You need ${cost} PTS (you have ${currentPts} PTS).`,
+            'error'
+          );
+          return;
+        }
+
+        const orderId = 'ORD-PTS-' + Math.floor(1000 + Math.random() * 9000);
+        const newOrder = {
+          id: orderId,
+          customerName: currentUser.name,
+          email: currentUser.email,
+          phone: '079',
+          country: 'Jordan',
+          transferRef: isAr ? `تم الشراء بالنقاط (${cost} نقطة)` : `Purchased with Points (${cost} PTS)`,
+          items: [
+            {
+              productId: product.id,
+              title: product.title,
+              titleAr: product.titleAr,
+              image: product.image,
+              price: 0,
+              qty: 1,
+              key: product.keys?.[0] || 'INSTANT-ACCESS',
+              accountEmail: product.accountEmail || '',
+              accountPassword: product.accountPassword || '',
+              accountName: product.accountName || `${product.title} Account`,
+            },
+          ],
+          subtotal: getEffectivePrice(product),
+          discount: getEffectivePrice(product),
+          total: 0,
+          pointsUsed: cost,
+          earnedPoints: 0,
+          paymentMethod: 'points',
+          status: 'paid',
+          createdAt: new Date().toISOString(),
+        };
+
+        const historyEntry = {
+          id: 'ph-' + Date.now(),
+          type: 'redeem',
+          label: isAr ? `شراء لعبة ${product.titleAr} بالنقاط` : `Purchased ${product.title} with points`,
+          amount: -cost,
+          date: new Date().toLocaleDateString('en-CA'),
+        };
+
+        setDb((prev) => ({
+          ...prev,
+          orders: [newOrder, ...prev.orders],
+          customers: prev.customers.map((c) =>
+            c.email.toLowerCase() === currentUser.email.toLowerCase()
+              ? {
+                  ...c,
+                  points: Math.max(0, (Number(c.points) || 0) - cost),
+                  totalRedeemed: (Number(c.totalRedeemed) || 0) + cost,
+                  redeemedGames: [
+                    {
+                      id: product.id,
+                      orderId,
+                      title: product.title,
+                      titleAr: product.titleAr,
+                      pointsCost: cost,
+                      date: new Date().toLocaleDateString('en-CA'),
+                    },
+                    ...(c.redeemedGames || []),
+                  ],
+                  pointsHistory: [historyEntry, ...(c.pointsHistory || [])],
+                }
+              : c
+          ),
+        }));
+
+        setSelectedProduct(null);
+        setCredentialsModalOrder(newOrder);
+        logAudit(`Points purchase: ${currentUser.email} bought "${product.title}" for ${cost} PTS`);
+        notify(
+          isAr
+            ? `تم الشراء بالنقاط بنجاح! تم خصم ${cost} نقطة وتسليم بيانات حساب ${product.titleAr}.`
+            : `Purchased with points! ${cost} PTS deducted. Credentials unlocked!`,
+          'success'
+        );
+      };
+
+      const handleLoginSubmit = (e) => {
+        e.preventDefault();
+        setAuthError('');
+        const email = authEmail.trim().toLowerCase();
+        const pass = authPassword;
+
+        if (!isValidEmail(email)) {
+          setAuthError(isAr ? 'يرجى إدخال بريد إلكتروني صحيح.' : 'Please enter a valid email address.');
+          return;
+        }
+        const user = db.customers.find((c) => c.email.toLowerCase() === email);
+        if (!user) {
+          setAuthError(isAr ? 'هذا البريد غير مسجل! يرجى إنشاء حساب جديد.' : 'Email not registered. Please register first.');
+          return;
+        }
+        if (user.password !== pass) {
+          setAuthError(isAr ? 'كلمة المرور غير صحيحة!' : 'Incorrect password!');
+          return;
+        }
+
+        const userIsAdmin = Boolean(
+          user.isAdmin || db.staff.some((s) => s.email.toLowerCase() === email && s.active)
+        );
+        setCurrentUserEmail(user.email);
+        setView(userIsAdmin ? 'admin' : 'home');
+        setAuthPassword('');
+        notify(isAr ? `مرحباً بعودتك يا ${user.name}!` : `Welcome back, ${user.name}!`);
+      };
+
+      const handleRegisterSubmit = (e) => {
+        e.preventDefault();
+        setAuthError('');
+        const name = authName.trim();
+        const email = authEmail.trim().toLowerCase();
+        const pass = authPassword;
+        const confirm = authConfirmPassword;
+
+        if (name.length < 2) {
+          setAuthError(isAr ? 'يرجى إدخال الاسم الكامل (حرفين على الأقل).' : 'Please enter your full name.');
+          return;
+        }
+        if (!isValidEmail(email)) {
+          setAuthError(isAr ? 'يرجى إدخال بريد إلكتروني صحيح.' : 'Please enter a valid email address.');
+          return;
+        }
+        if (pass.length < 6) {
+          setAuthError(isAr ? 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.' : 'Password must be at least 6 characters.');
+          return;
+        }
+        if (pass !== confirm) {
+          setAuthError(isAr ? 'كلمتا المرور غير متطابقتين!' : 'Passwords do not match!');
+          return;
+        }
+        if (db.customers.some((c) => c.email.toLowerCase() === email)) {
+          setAuthError(isAr ? 'هذا البريد مسجل مسبقاً! يرجى تسجيل الدخول.' : 'Email already registered.');
+          return;
+        }
+
+        const myReferralCode = '4G-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+        const newUser = {
+          id: 'cust-' + Date.now(),
+          name,
+          email,
+          password: pass,
+          role: 'customer',
+          isAdmin: false,
+          adminRole: null,
+          verified: true,
+          points: 10,
+          totalEarned: 10,
+          totalRedeemed: 0,
+          referralCode: myReferralCode,
+          referredBy: null,
+          referralRewarded: false,
+          status: 'active',
+          redeemedGames: [],
+          pointsHistory: [
+            {
+              id: 'ph-' + Date.now(),
+              type: 'bonus',
+              label: isAr ? 'هدية إنشاء الحساب' : 'Account Creation Bonus',
+              amount: 10,
+              date: new Date().toLocaleDateString(),
+            },
+          ],
+        };
+
+        setDb((prev) => ({ ...prev, customers: [...prev.customers, newUser] }));
+        setCurrentUserEmail(newUser.email);
+        setAuthName('');
+        setAuthPassword('');
+        setAuthConfirmPassword('');
+        setView('home');
+        notify(isAr ? 'تم إنشاء حسابك بنجاح وحصلت على 10 نقاط هدية!' : 'Account created! You received 10 bonus points.');
+      };
+
+      const handleLogout = () => {
+        setCurrentUserEmail(null);
+        setView('home');
+        setAuthMode('login');
+        setAuthError('');
+        setAuthPassword('');
+        setSupportDrawerOpen(false);
+        notify(isAr ? 'تم تسجيل الخروج بنجاح.' : 'Signed out successfully.');
+      };
+
+      const currentCustomerChat = useMemo(() => {
+        if (!currentUser) return null;
+        return db.supportChats.find((c) => c.customerEmail.toLowerCase() === currentUser.email.toLowerCase()) || null;
+      }, [db.supportChats, currentUser]);
+
+      const sendCustomerMessage = (e) => {
+        e.preventDefault();
+        const text = customerChatInput.trim();
+        if (!text || !currentUser) return;
+        const msg = {
+          id: 'm-' + Date.now(),
+          sender: 'customer',
+          text,
+          time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+        };
+
+        setDb((prev) => {
+          const exists = prev.supportChats.some((c) => c.customerEmail.toLowerCase() === currentUser.email.toLowerCase());
+          if (exists) {
+            return {
+              ...prev,
+              supportChats: prev.supportChats.map((c) =>
+                c.customerEmail.toLowerCase() === currentUser.email.toLowerCase()
+                  ? { ...c, resolved: false, messages: [...c.messages, msg] }
+                  : c
+              ),
+            };
+          }
+          return {
+            ...prev,
+            supportChats: [
+              {
+                id: 'chat-' + Date.now(),
+                customerEmail: currentUser.email,
+                customerName: currentUser.name,
+                resolved: false,
+                messages: [msg],
+              },
+              ...prev.supportChats,
+            ],
+          };
+        });
+        setCustomerChatInput('');
+      };
+
+      const sendAdminMessage = (e) => {
+        e.preventDefault();
+        const text = adminChatInput.trim();
+        if (!text || !selectedChatEmail) return;
+        const msg = {
+          id: 'm-' + Date.now(),
+          sender: 'admin',
+          text,
+          time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+        };
+        setDb((prev) => ({
+          ...prev,
+          supportChats: prev.supportChats.map((c) =>
+            c.customerEmail.toLowerCase() === selectedChatEmail.toLowerCase()
+              ? { ...c, messages: [...c.messages, msg] }
+              : c
+          ),
+        }));
+        setAdminChatInput('');
+      };
+
+      const toggleResolveChat = (email) => {
+        setDb((prev) => ({
+          ...prev,
+          supportChats: prev.supportChats.map((c) =>
+            c.customerEmail.toLowerCase() === email.toLowerCase() ? { ...c, resolved: !c.resolved } : c
+          ),
+        }));
+      };
+
+      const submitCustomerReview = (e) => {
+        e.preventDefault();
+        if (!reviewModalProduct || !currentUser || !reviewText.trim()) return;
+        const newRev = {
+          id: 'rev-' + Date.now(),
+          productId: reviewModalProduct.id || reviewModalProduct.productId,
+          productTitle: reviewModalProduct.title,
+          customerName: currentUser.name,
+          customerEmail: currentUser.email,
+          rating: reviewRating,
+          text: reviewText.trim(),
+          date: new Date().toLocaleDateString('en-CA'),
+          approved: true,
+        };
+        setDb((prev) => ({ ...prev, reviews: [newRev, ...prev.reviews] }));
+        setReviewModalProduct(null);
+        setReviewText('');
+        setReviewRating(5);
+        notify(isAr ? 'شكراً لك! تم نشر تقييمك بنجاح.' : 'Thank you! Your review has been posted.');
+      };
+
+      const handleAddGame = () => {
+        const title = newGameTitle.trim();
+        if (!title) {
+          notify(isAr ? 'أدخل اسم اللعبة أولاً!' : 'Enter game title first!', 'error');
+          return;
+        }
+        const price = Math.max(0, parseFloat(newGamePrice) || 9.99);
+        const ptsCost = Math.max(1, parseInt(newGamePointsCost, 10) || 10);
+        const ptsEarn = Math.max(0, parseInt(newGameEarnPoints, 10) || 5);
+        const newP = makeProduct(
+          'p' + Date.now(), 730, title, title, newGameCategory || 'horror-other', 'steam', price * 1.5, price, 5.0, 1,
+          'NEW', false, false, true, ptsCost, ptsEarn,
+          {
+            image: newGameImageUrl.trim() || resolveGameImageByTitle(title, 730),
+            accountEmail: newGameAccEmail.trim() || `acc.${Date.now().toString().slice(-4)}@4games.jo`,
+            accountPassword: newGameAccPassword || `4G@${Date.now().toString().slice(-4)}!`,
+            accountName: newGameAccName.trim() || `${title} Account`,
+            inStock: true,
+          }
+        );
+        setDb((prev) => ({ ...prev, products: [newP, ...prev.products] }));
+        setNewGameTitle('');
+        setNewGameImageUrl('');
+        setNewGameAccEmail('');
+        setNewGameAccPassword('');
+        setNewGameAccName('');
+        logAudit(`Added game "${title}"`);
+        notify(isAr ? 'تمت إضافة اللعبة والصورة وبيانات الحساب!' : 'Game added successfully!');
+      };
+
+      const updateProductField = (productId, field, value) => {
+        setDb((prev) => ({
+          ...prev,
+          products: prev.products.map((x) => (x.id === productId ? { ...x, [field]: value } : x)),
+        }));
+      };
+
+      const updateCliqSettings = (field, value) => {
+        setDb((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            cliq: { ...(prev.settings.cliq || {}), [field]: value },
+          },
+        }));
+      };
+
+      const updatePolicySettings = (field, value) => {
+        setDb((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            policies: { ...(prev.settings.policies || {}), [field]: value },
+          },
+        }));
+      };
+
+      const applyGameOffer = () => {
+        const target = db.products.find((p) => p.id === offerGameId);
+        if (!target) return;
+        const promo = Math.max(0, parseFloat(offerPromoPrice) || 0);
+        const hours = Math.max(1, parseInt(offerDurationHours, 10) || 24);
+        const expiresAt = new Date(Date.now() + hours * 3600000).toISOString();
+
+        setDb((prev) => ({
+          ...prev,
+          products: prev.products.map((p) =>
+            p.id === offerGameId ? { ...p, promoPrice: promo, promoExpiresAt: expiresAt, hotDeal: true } : p
+          ),
+        }));
+        logAudit(`Applied offer on "${target.title}": ${formatJOD(promo)} for ${hours}h`);
+        notify(isAr ? `تم تفعيل العرض على ${target.titleAr} لمدة ${hours} ساعة!` : `Offer applied to ${target.title}!`);
+      };
+
+      const removeGameOffer = (productId) => {
+        setDb((prev) => ({
+          ...prev,
+          products: prev.products.map((p) =>
+            p.id === productId ? { ...p, promoPrice: p.originalPrice, promoExpiresAt: null, hotDeal: false } : p
+          ),
+        }));
+        notify(isAr ? 'تم إلغاء العرض وإعادة السعر الأصلي.' : 'Offer removed.');
+      };
+
+      const addCoupon = () => {
+        const code = newCouponCode.trim().toUpperCase();
+        if (!code) {
+          notify(isAr ? 'أدخل كود الخصم أولاً!' : 'Enter coupon code!', 'error');
+          return;
+        }
+        if (db.coupons.some((c) => c.code.toUpperCase() === code)) {
+          notify(isAr ? 'هذا الكود موجود مسبقاً!' : 'Coupon code already exists!', 'error');
+          return;
+        }
+        const newC = {
+          id: 'c-' + Date.now(),
+          code,
+          type: newCouponType,
+          value: Math.max(0.1, parseFloat(newCouponValue) || 10),
+          minOrder: Math.max(0, parseFloat(newCouponMinOrder) || 0),
+          active: true,
+        };
+        setDb((prev) => ({ ...prev, coupons: [newC, ...prev.coupons] }));
+        setNewCouponCode('');
+        logAudit(`Created secret coupon "${code}"`);
+        notify(isAr ? `تم إنشاء كود الخصم السري ${code}!` : `Secret coupon ${code} created!`);
+      };
+
+      const toggleCouponActive = (id) => {
+        setDb((prev) => ({
+          ...prev,
+          coupons: prev.coupons.map((c) => (c.id === id ? { ...c, active: !c.active } : c)),
+        }));
+      };
+
+      const deleteCoupon = (id) => {
+        setDb((prev) => ({ ...prev, coupons: prev.coupons.filter((c) => c.id !== id) }));
+        notify(isAr ? 'تم حذف كود الخصم.' : 'Coupon deleted.');
+      };
+
+      const verifyOrderPayment = (orderId, action = 'accept') => {
+        const newStatus = action === 'accept' ? 'paid' : 'rejected';
+        const acceptedOrder = db.orders.find((o) => o.id === orderId);
+        const buyer = db.customers.find((c) => c.email.toLowerCase() === acceptedOrder?.email?.toLowerCase());
+        const bonusPts = db.loyalty.referralBonusPoints || 10;
+
+        setDb((prev) => ({
+          ...prev,
+          orders: prev.orders.map((o) =>
+            o.id === orderId ? { ...o, status: newStatus, verifiedAt: new Date().toISOString() } : o
+          ),
+          customers:
+            action === 'accept' && buyer && buyer.referredBy && !buyer.referralRewarded
+              ? prev.customers.map((c) => {
+                  if (c.email.toLowerCase() === buyer.email.toLowerCase()) {
+                    return { ...c, referralRewarded: true };
+                  }
+                  if ((c.referralCode || '').toUpperCase() === buyer.referredBy.toUpperCase()) {
+                    return {
+                      ...c,
+                      points: (c.points || 0) + bonusPts,
+                      totalEarned: (c.totalEarned || 0) + bonusPts,
+                      pointsHistory: [
+                        {
+                          id: 'ph-ref-' + Date.now(),
+                          type: 'bonus',
+                          label: isAr ? `مكافأة دعوة صديق (${buyer.name})` : `Referral bonus (${buyer.name})`,
+                          amount: bonusPts,
+                          date: new Date().toLocaleDateString('en-CA'),
+                        },
+                        ...(c.pointsHistory || []),
+                      ],
+                    };
+                  }
+                  return c;
+                })
+              : prev.customers,
+        }));
+
+        setCliqGatewayOrder((prev) => (prev && prev.id === orderId ? { ...prev, status: newStatus } : prev));
+        logAudit(`${action === 'accept' ? 'Accepted' : 'Rejected'} CliQ payment for ${orderId}`);
+        notify(
+          action === 'accept'
+            ? (isAr ? `تم قبول الطلب ${orderId} وفك قفل بيانات الحساب!` : `Order ${orderId} accepted & unlocked!`)
+            : (isAr ? `تم رفض الطلب ${orderId}.` : `Order ${orderId} rejected.`),
+          action === 'accept' ? 'success' : 'error'
+        );
+      };
+
+      const submitTransferRef = () => {
+        if (!cliqGatewayOrder || !transferRefInput.trim()) {
+          notify(isAr ? 'يرجى إدخال رقم الحوالة أو اسم المحوّل أولاً.' : 'Enter transfer reference or sender name.', 'error');
+          return;
+        }
+        setDb((prev) => ({
+          ...prev,
+          orders: prev.orders.map((o) =>
+            o.id === cliqGatewayOrder.id ? { ...o, transferRef: transferRefInput.trim() } : o
+          ),
+        }));
+        setCliqGatewayOrder((prev) => ({ ...prev, transferRef: transferRefInput.trim() }));
+        setTransferRefInput('');
+        notify(isAr ? 'تم إرسال إشعار التحويل للإدارة! انتظر القبول.' : 'Transfer reference sent for admin review!');
+      };
+
+      const promoteCustomerToAdmin = () => {
+        const email = newAdminEmail.trim().toLowerCase();
+        if (!isValidEmail(email)) {
+          notify(isAr ? 'أدخل بريداً إلكترونياً صحيحاً!' : 'Enter a valid email!', 'error');
+          return;
+        }
+        const targetCust = db.customers.find((c) => c.email.toLowerCase() === email);
+        if (!targetCust) {
+          notify(isAr ? 'هذا البريد غير مسجل كعميل بعد!' : 'This email is not registered yet!', 'error');
+          return;
+        }
+        setDb((prev) => ({
+          ...prev,
+          customers: prev.customers.map((c) =>
+            c.email.toLowerCase() === email ? { ...c, isAdmin: true, adminRole: newAdminRole } : c
+          ),
+          staff: prev.staff.some((s) => s.email.toLowerCase() === email)
+            ? prev.staff.map((s) => (s.email.toLowerCase() === email ? { ...s, role: newAdminRole, active: true } : s))
+            : [...prev.staff, { id: 's-' + Date.now(), name: targetCust.name, email, role: newAdminRole, active: true }],
+        }));
+        logAudit(`Promoted customer ${email} to ${newAdminRole}`);
+        setNewAdminEmail('');
+        notify(isAr ? `تمت ترقية ${email} إلى ${newAdminRole}!` : `Promoted ${email} to ${newAdminRole}!`);
+      };
+
+      const cartSummary = useMemo(() => {
+        const expanded = [];
+        let subtotal = 0;
+        let earnedPoints = 0;
+
+        cart.forEach((item) => {
+          const product = db.products.find((p) => p.id === item.productId);
+          if (!product) return;
+          const unitPrice = getEffectivePrice(product);
+          subtotal += unitPrice * item.qty;
+          earnedPoints += (Number(product.earnPoints) || 0) * item.qty;
+          for (let i = 0; i < item.qty; i++) {
+            expanded.push({
+              id: product.id,
+              price: unitPrice,
+              eligible: db.popup.enabled && db.popup.eligibleProductIds.includes(product.id),
+            });
+          }
+        });
+
+        const eligibleItems = expanded.filter((e) => e.eligible).sort((a, b) => a.price - b.price);
+        const freeCount = Math.floor(eligibleItems.length / 3);
+        let b2g1Discount = 0;
+        for (let i = 0; i < freeCount; i++) b2g1Discount += eligibleItems[i].price;
+
+        const afterB2G1 = Math.max(0, subtotal - b2g1Discount);
+        let couponDiscount = 0;
+        if (appliedCoupon && appliedCoupon.active && afterB2G1 >= (appliedCoupon.minOrder || 0)) {
+          couponDiscount =
+            appliedCoupon.type === 'percent'
+              ? (afterB2G1 * appliedCoupon.value) / 100
+              : Math.min(afterB2G1, appliedCoupon.value);
+        }
+
+        const afterCoupon = Math.max(0, afterB2G1 - couponDiscount);
+        let loyaltyDiscount = 0;
+        let pointsUsed = 0;
+        if (redeemPointsActive && currentUser && db.loyalty.enabled && currentUser.points >= db.loyalty.minRedeemPoints) {
+          const maxVal = currentUser.points * db.loyalty.pointValueJod;
+          loyaltyDiscount = Math.min(afterCoupon, maxVal);
+          pointsUsed = Math.ceil(loyaltyDiscount / db.loyalty.pointValueJod);
+        }
+
+        return {
+          itemCount: cart.reduce((acc, i) => acc + i.qty, 0),
+          subtotal,
+          freeCount,
+          b2g1Discount,
+          couponDiscount,
+          loyaltyDiscount,
+          pointsUsed,
+          total: Math.max(0, afterCoupon - loyaltyDiscount),
+          earnedPoints: db.loyalty.enabled ? earnedPoints : 0,
+        };
+      }, [cart, db.products, db.popup, appliedCoupon, redeemPointsActive, db.loyalty, currentUser]);
+
+      const addToCart = (product) => {
+        if (!product.inStock) {
+          notify(isAr ? 'هذه اللعبة غير متوفرة حالياً (نفذت الكمية).' : 'This game is currently out of stock.', 'error');
+          return;
+        }
+        setCart((prev) => {
+          const existing = prev.find((i) => i.productId === product.id);
+          if (existing) return prev.map((i) => (i.productId === product.id ? { ...i, qty: i.qty + 1 } : i));
+          return [...prev, { productId: product.id, qty: 1 }];
+        });
+        setMiniCartToast(product);
+        setTimeout(() => setMiniCartToast(null), 4000);
+      };
+
+      const updateCartQty = (productId, delta) => {
+        setCart((prev) =>
+          prev.map((i) => (i.productId === productId ? { ...i, qty: Math.max(0, i.qty + delta) } : i)).filter((i) => i.qty > 0)
+        );
+      };
+
+      const applyCoupon = () => {
+        const code = couponInput.trim().toUpperCase();
+        const found = db.coupons.find((c) => c.code.toUpperCase() === code);
+        if (!found) {
+          notify(isAr ? 'كود الخصم غير صحيح!' : 'Invalid coupon code!', 'error');
+          return;
+        }
+        if (!found.active) {
+          notify(isAr ? 'هذا الكود مغلق حالياً وغير مفعل.' : 'This coupon is currently disabled.', 'error');
+          return;
+        }
+        if (cartSummary.subtotal < (found.minOrder || 0)) {
+          notify(isAr ? `الحد الأدنى لاستخدام هذا الكود هو ${formatJOD(found.minOrder)}` : `Minimum order: ${formatJOD(found.minOrder)}`, 'error');
+          return;
+        }
+        setAppliedCoupon(found);
+        notify(isAr ? `تم تطبيق كود الخصم ${found.code}!` : `Coupon ${found.code} applied!`);
+      };
+
+      const completeOrder = () => {
+        if (!currentUser || cart.length === 0) return;
+        const isPaidByPoints = cartSummary.total === 0 && (redeemPointsActive || cartSummary.pointsUsed > 0);
+        const isPaidPurchase = cartSummary.total > 0;
+        const orderId = (isPaidByPoints ? 'ORD-PTS-' : 'ORD-4G-') + Math.floor(1000 + Math.random() * 9000);
+
+        const items = cart.map((i) => {
+          const p = db.products.find((pr) => pr.id === i.productId);
+          return {
+            productId: p.id,
+            title: p.title,
+            titleAr: p.titleAr,
+            image: p.image,
+            price: getEffectivePrice(p),
+            qty: i.qty,
+            key: p.keys?.[0] || 'INSTANT-ACCESS',
+            accountEmail: p.accountEmail || '',
+            accountPassword: p.accountPassword || '',
+            accountName: p.accountName || `${p.title} Account`,
+          };
+        });
+
+        const newOrder = {
+          id: orderId,
+          customerName: currentUser.name,
+          email: currentUser.email,
+          phone: '079',
+          country: 'Jordan',
+          transferRef: isPaidByPoints ? (isAr ? `مدفوع بالكامل بالنقاط (${cartSummary.pointsUsed} نقطة)` : `Paid with Points (${cartSummary.pointsUsed} PTS)`) : '',
+          items,
+          subtotal: cartSummary.subtotal,
+          discount: cartSummary.b2g1Discount + cartSummary.couponDiscount + cartSummary.loyaltyDiscount,
+          total: cartSummary.total,
+          pointsUsed: cartSummary.pointsUsed,
+          earnedPoints: cartSummary.earnedPoints,
+          paymentMethod: isPaidPurchase ? 'cliq' : 'points',
+          status: isPaidPurchase ? 'pending_cliq' : 'paid',
+          createdAt: new Date().toISOString(),
+        };
+
+        const newHistoryEntries = [];
+        if (cartSummary.pointsUsed > 0) {
+          newHistoryEntries.push({
+            id: 'ph-use-' + Date.now(),
+            type: 'redeem',
+            label: isAr ? `استخدام نقاط في الطلب ${orderId}` : `Redeemed points for order ${orderId}`,
+            amount: -cartSummary.pointsUsed,
+            date: new Date().toLocaleDateString('en-CA'),
+          });
+        }
+        if (cartSummary.earnedPoints > 0 && isPaidPurchase) {
+          newHistoryEntries.push({
+            id: 'ph-earn-' + (Date.now() + 1),
+            type: 'earn',
+            label: isAr ? `نقاط مكتسبة من الطلب ${orderId}` : `Earned from order ${orderId}`,
+            amount: cartSummary.earnedPoints,
+            date: new Date().toLocaleDateString('en-CA'),
+          });
+        }
+
+        setDb((prev) => ({
+          ...prev,
+          orders: [newOrder, ...prev.orders],
+          customers: prev.customers.map((c) =>
+            c.email.toLowerCase() === currentUser.email.toLowerCase()
+              ? {
+                  ...c,
+                  points: Math.max(0, c.points - cartSummary.pointsUsed + (isPaidPurchase ? cartSummary.earnedPoints : 0)),
+                  totalEarned: (c.totalEarned || 0) + (isPaidPurchase ? cartSummary.earnedPoints : 0),
+                  totalRedeemed: (c.totalRedeemed || 0) + cartSummary.pointsUsed,
+                  pointsHistory: [...newHistoryEntries, ...(c.pointsHistory || [])],
+                }
+              : c
+          ),
+        }));
+
+        setCart([]);
+        setAppliedCoupon(null);
+        setRedeemPointsActive(false);
+
+        if (isPaidPurchase) {
+          setCliqGatewayOrder(newOrder);
+          notify(isAr ? 'تم إنشاء الطلب! حوّل عبر CliQ وأرسل رقم الحوالة لمراجعتها.' : 'Order created. Complete CliQ transfer.');
+        } else {
+          setCredentialsModalOrder(newOrder);
+          notify(isAr ? 'تم الشراء بالنقاط بنجاح! تم فتح بيانات حساب لعبتك.' : 'Purchase with points successful! Credentials unlocked!');
+        }
+      };
+
+      const filteredProducts = useMemo(() => {
+        let list = [...db.products];
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          list = list.filter((p) => p.title.toLowerCase().includes(q) || p.titleAr.toLowerCase().includes(q));
+        }
+        if (filterCategory !== 'all') list = list.filter((p) => p.category === filterCategory);
+        if (filterPlatform !== 'all') list = list.filter((p) => (p.platform || 'steam').toLowerCase() === filterPlatform.toLowerCase());
+        if (filterUnder5) list = list.filter((p) => getEffectivePrice(p) <= 5);
+        if (filterOfflineOnly) list = list.filter((p) => p.category === 'adventure' || p.badge === 'STORY' || p.badge === 'MASTERPIECE');
+        switch (sortBy) {
+          case 'price_asc': list.sort((a, b) => getEffectivePrice(a) - getEffectivePrice(b)); break;
+          case 'price_desc': list.sort((a, b) => getEffectivePrice(b) - getEffectivePrice(a)); break;
+          case 'discount': list.sort((a, b) => getDiscountPct(b) - getDiscountPct(a)); break;
+          default: list.sort((a, b) => b.reviewsCount - a.reviewsCount);
+        }
+        return list;
+      }, [db.products, searchQuery, filterCategory, filterPlatform, filterUnder5, filterOfflineOnly, sortBy]);
+
+      const userOrders = useMemo(() => {
+        if (!currentUser) return [];
+        return db.orders.filter((o) => (o.email || '').toLowerCase() === currentUser.email.toLowerCase());
+      }, [db.orders, currentUser]);
+
+      const recentPurchase = db.orders[0] || null;
+
+      const cliqCfg = db.settings.cliq || {
+        cliqAlias: '4GAMESJO',
+        cliqBankName: 'Arab Bank / Jordan',
+        cliqRedirectUrl: 'https://www.cliq.jo',
+        cliqInstructionsAr: 'حوّل المبلغ عبر تطبيق البنك (CliQ).',
+        cliqInstructionsEn: 'Transfer the amount via CliQ.',
+      };
+
+      const bgMain = isDark ? 'bg-[#050C1A] text-white' : 'bg-slate-50 text-slate-900';
+      const bgCard = isDark ? 'bg-[#0A162E] border-[#2563EB]/25 text-white' : 'bg-white border-slate-200 text-slate-900';
+      const bgHeader = isDark ? 'bg-[#050C1A]/90 border-[#2563EB]/25' : 'bg-white/95 border-slate-200';
+      const textMuted = isDark ? 'text-[#94A3B8]' : 'text-slate-600';
+      const inputCls = isDark
+        ? 'border-[#2563EB]/30 bg-[#050C1A] text-white placeholder-[#94A3B8]'
+        : 'border-slate-300 bg-slate-50 text-slate-900 placeholder-slate-400';
+
+      const globalStyles = `
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Rajdhani:wght@600;700;800&display=swap');
+        body { font-family: 'Cairo', 'Rajdhani', sans-serif; }
+        @keyframes floatGlow {
+          0%, 100% { transform: translate(0px, 0px) scale(1); }
+          50% { transform: translate(25px, -25px) scale(1.08); }
+        }
+        .bg-animated-orb {
+          position: fixed;
+          border-radius: 9999px;
+          filter: blur(110px);
+          pointer-events: none;
+          z-index: 0;
+          opacity: 0.22;
+          animation: floatGlow 16s ease-in-out infinite;
+        }
+        @keyframes marquee {
+          0% { transform: translateX(0%); }
+          100% { transform: translateX(${isAr ? '50%' : '-50%'}); }
+        }
+        .animate-marquee { display: flex; width: max-content; animation: marquee 28s linear infinite; }
+      `;
+
+      if (!currentUser) {
+        return (
+          <div dir={isAr ? 'rtl' : 'ltr'} className={`relative flex min-h-screen flex-col transition-colors duration-300 ${bgMain}`}>
+            <style>{globalStyles}</style>
+            {isDark && (
+              <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+                <div className="bg-animated-orb -top-24 -start-24 h-96 w-96 bg-[#2563EB]" />
+                <div className="bg-animated-orb bottom-10 -end-24 h-80 w-80 bg-[#3B82F6]" style={{ animationDelay: '-5s' }} />
+              </div>
+            )}
+            <div className="relative z-10 flex items-center justify-between px-6 py-4">
+              <BrandLogo size="sm" customLogo={db.settings.customLogo} />
+              <div className="flex items-center gap-2">
+                <button onClick={() => setTheme(isDark ? 'light' : 'dark')} className={`rounded-xl border p-2 ${bgCard}`}>
+                  {isDark ? <Sun className="h-4 w-4 text-amber-300" /> : <Moon className="h-4 w-4" />}
+                </button>
+                <button onClick={() => setLang(isAr ? 'en' : 'ar')} className={`flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold ${bgCard}`}>
+                  <Globe className="h-3.5 w-3.5 text-[#3B82F6]" /> {isAr ? 'EN' : 'عربي'}
+                </button>
+              </div>
+            </div>
+            <div className="relative z-10 flex flex-1 items-center justify-center px-4 py-8">
+              <div className={`w-full max-w-md rounded-3xl border p-7 shadow-2xl sm:p-9 ${bgCard}`}>
+                <div className="mb-6 text-center">
+                  <BrandLogo size="lg" customLogo={db.settings.customLogo} />
+                  <h1 className="mt-4 text-2xl font-black">
+                    {authMode === 'login'
+                      ? (isAr ? 'تسجيل الدخول إلى 4GAMES' : 'Sign In to 4GAMES')
+                      : (isAr ? 'إنشاء حساب عميل جديد' : 'Create Customer Account')}
+                  </h1>
+                  <p className={`mt-1 text-xs ${textMuted}`}>
+                    {isAr ? 'اكتشف أقوى ألعاب PC وبكجات ستيم بأفضل الأسعار' : 'Discover the best PC games & Steam bundles'}
+                  </p>
+                </div>
+                {authError && (
+                  <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs font-bold text-red-400">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{authError}</span>
+                  </div>
+                )}
+                {authMode === 'login' ? (
+                  <form onSubmit={handleLoginSubmit} className="space-y-4">
+                    <div>
+                      <label className={`mb-1 block text-xs font-bold ${textMuted}`}>{isAr ? 'البريد الإلكتروني' : 'Email'}</label>
+                      <input type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} placeholder="name@example.com" className={`w-full rounded-xl border px-4 py-2.5 text-sm ${inputCls}`} />
+                    </div>
+                    <div>
+                      <label className={`mb-1 block text-xs font-bold ${textMuted}`}>{isAr ? 'كلمة المرور' : 'Password'}</label>
+                      <input type="password" required value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} placeholder="••••••" className={`w-full rounded-xl border px-4 py-2.5 text-sm ${inputCls}`} />
+                    </div>
+                    <button type="submit" className="w-full rounded-xl bg-[#2563EB] py-3 text-sm font-black text-white shadow-lg hover:bg-[#3B82F6]">
+                      {isAr ? 'تسجيل الدخول' : 'Sign In'}
+                    </button>
+                    <p className={`pt-2 text-center text-xs ${textMuted}`}>
+                      {isAr ? 'ليس لديك حساب؟' : "Don't have an account?"}{' '}
+                      <button type="button" onClick={() => { setAuthMode('register'); setAuthError(''); }} className="font-black text-[#3B82F6] hover:underline">
+                        {isAr ? 'إنشاء حساب جديد' : 'Register Now'}
+                      </button>
+                    </p>
+                  </form>
+                ) : (
+                  <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+                    <input type="text" required value={authName} onChange={(e) => setAuthName(e.target.value)} placeholder={isAr ? 'الاسم الكامل' : 'Full Name'} className={`w-full rounded-xl border px-4 py-2.5 text-sm ${inputCls}`} />
+                    <input type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} placeholder={isAr ? 'البريد الإلكتروني' : 'Email Address'} className={`w-full rounded-xl border px-4 py-2.5 text-sm ${inputCls}`} />
+                    <input type="password" required value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} placeholder={isAr ? 'كلمة المرور (6 أحرف+)' : 'Password (6+ chars)'} className={`w-full rounded-xl border px-4 py-2.5 text-sm ${inputCls}`} />
+                    <input type="password" required value={authConfirmPassword} onChange={(e) => setAuthConfirmPassword(e.target.value)} placeholder={isAr ? 'تأكيد كلمة المرور' : 'Confirm Password'} className={`w-full rounded-xl border px-4 py-2.5 text-sm ${inputCls}`} />
+                    <button type="submit" className="w-full rounded-xl bg-[#2563EB] py-3 text-sm font-black text-white hover:bg-[#3B82F6]">
+                      {isAr ? 'إنشاء الحساب مباشرة' : 'Create Account'}
+                    </button>
+                    <p className={`pt-2 text-center text-xs ${textMuted}`}>
+                      {isAr ? 'لديك حساب؟' : 'Already registered?'}{' '}
+                      <button type="button" onClick={() => { setAuthMode('login'); setAuthError(''); }} className="font-black text-[#3B82F6] hover:underline">
+                        {isAr ? 'تسجيل الدخول' : 'Sign In'}
+                      </button>
+                    </p>
+                  </form>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      const renderGameCard = (product) => {
+        const eff = getEffectivePrice(product);
+        const disc = getDiscountPct(product);
+        const outOfStock = !product.inStock;
+        const canAffordPoints = (Number(currentUser.points) || 0) >= (Number(product.pointsCost) || 0);
+
+        return (
+          <div key={product.id} className={`group relative flex flex-col overflow-hidden rounded-2xl border shadow-lg transition-all duration-300 hover:-translate-y-1 hover:border-[#3B82F6] ${bgCard}`}>
+            <div onClick={() => setSelectedProduct(product)} className="relative h-44 cursor-pointer overflow-hidden bg-[#050C1A]">
+              <GameCover src={product.image} alt={isAr ? product.titleAr : product.title} titleForLookup={product.title} className="h-full w-full transition-transform duration-500 group-hover:scale-105" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0A162E]/90 via-transparent to-[#050C1A]/40" />
+              <div className="absolute inset-x-3 top-3 z-10 flex items-start justify-between gap-2">
+                <span className={`rounded-lg px-2.5 py-1 text-[10px] font-black text-white ${outOfStock ? 'bg-red-600' : 'bg-[#050C1A]/80 backdrop-blur-md'}`}>
+                  {outOfStock ? (isAr ? 'نفذت الكمية' : 'OUT OF STOCK') : (isAr ? 'متوفر' : 'IN STOCK')}
+                </span>
+                {disc > 0 && !outOfStock && (
+                  <span className="rounded-lg bg-[#2563EB] px-2.5 py-1 text-xs font-black text-white shadow-md">-{disc}%</span>
+                )}
+              </div>
+              <div className="absolute inset-x-3 bottom-2 z-10 flex items-center justify-between gap-1">
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/90 px-2 py-0.5 text-[10px] font-black text-white">+{product.earnPoints || 0} {isAr ? 'نقطة' : 'PTS'}</span>
+                <span className="inline-flex items-center gap-1 rounded bg-amber-400/95 px-2 py-0.5 text-[10px] font-black text-slate-900"><Award className="h-3 w-3" /> {product.pointsCost}</span>
+              </div>
+            </div>
+            <div className="flex flex-1 flex-col p-4">
+              <h3 onClick={() => setSelectedProduct(product)} className="mb-1.5 line-clamp-1 cursor-pointer text-base font-extrabold hover:text-[#3B82F6]">
+                {isAr ? product.titleAr : product.title}
+              </h3>
+              <div className={`mb-3 flex items-center justify-between text-xs ${textMuted}`}>
+                <span className="flex items-center gap-1"><Star className="h-3.5 w-3.5 fill-[#3B82F6] text-[#3B82F6]" /> <strong>{product.rating}</strong> ({product.reviewsCount})</span>
+                <span className="flex items-center gap-1 text-[#3B82F6]"><Zap className="h-3 w-3" /> {isAr ? 'تسليم فوري' : 'Instant'}</span>
+              </div>
+              <div className="mb-3 mt-auto flex items-baseline gap-2">
+                <span className="text-lg font-black">{eff === 0 ? (isAr ? 'مجانية' : 'FREE') : formatJOD(eff)}</span>
+                {disc > 0 && <span className={`text-xs line-through ${textMuted}`}>{formatJOD(product.originalPrice)}</span>}
+              </div>
+              <div className="flex flex-col gap-2">
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => addToCart(product)}
+                    disabled={outOfStock}
+                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                      outOfStock ? 'cursor-not-allowed bg-slate-500/30 text-slate-400' : 'bg-[#2563EB] text-white hover:bg-[#3B82F6]'
+                    }`}
+                  >
+                    <ShoppingCart className="h-3.5 w-3.5" />
+                    {outOfStock ? (isAr ? 'غير متوفر' : 'Unavailable') : (isAr ? 'أضف للسلة' : 'Add to Cart')}
+                  </button>
+                  <button onClick={() => setSelectedProduct(product)} className={`rounded-xl border px-3 py-2 text-xs font-bold ${bgCard}`}>
+                    <Eye className="h-4 w-4" />
+                  </button>
+                </div>
+                <button
+                  onClick={() => buyWithPoints(product)}
+                  disabled={outOfStock}
+                  className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-black transition ${
+                    outOfStock
+                      ? 'cursor-not-allowed border-slate-500/20 bg-slate-500/10 text-slate-400'
+                      : canAffordPoints
+                      ? 'border-amber-400/60 bg-amber-500/15 text-amber-400 hover:bg-amber-500 hover:text-slate-950'
+                      : 'border-slate-500/30 bg-slate-500/10 text-slate-400 hover:border-amber-500/40'
+                  }`}
+                >
+                  <Award className="h-3.5 w-3.5" />
+                  {isAr ? `شراء بالنقاط (${product.pointsCost} نقطة)` : `Buy with Points (${product.pointsCost} PTS)`}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      const renderAdminDashboard = () => {
+        if (!isAdminUser) {
+          return (
+            <div className="mx-auto flex min-h-[75vh] max-w-md flex-col justify-center px-4 py-12">
+              <div className={`rounded-3xl border p-8 text-center shadow-2xl ${bgCard}`}>
+                <Shield className="mx-auto h-14 w-14 text-red-400" />
+                <h2 className="mt-4 text-2xl font-black">{isAr ? 'غير مصرح بالدخول' : 'Access Denied'}</h2>
+                <button onClick={() => setView('home')} className="mt-6 rounded-xl bg-[#2563EB] px-6 py-2.5 text-sm font-bold text-white">{isAr ? 'العودة للمتجر' : 'Back'}</button>
+              </div>
+            </div>
+          );
+        }
+
+        const totalRevenue = db.orders.reduce((s, o) => s + (o.status === 'paid' || o.status === 'completed' ? o.total : 0), 0);
+        const pendingCount = db.orders.filter((o) => o.status === 'pending_cliq').length;
+
+        const tabs = [
+          { id: 'overview', label: isAr ? 'نظرة عامة' : 'Overview', icon: BarChart3 },
+          { id: 'products', label: isAr ? 'الألعاب والصور والحسابات' : 'Games & Images', icon: Package },
+          { id: 'offers', label: isAr ? 'إدارة العروض' : 'Offers Manager', icon: Flame },
+          { id: 'coupons', label: isAr ? 'أكواد الخصم السرية' : 'Secret Coupons', icon: Tag },
+          { id: 'orders', label: isAr ? `الطلبات (${pendingCount})` : `Orders (${pendingCount})`, icon: ShoppingCart },
+          { id: 'chat', label: isAr ? 'شات الدعم الفني' : 'Support Chat', icon: MessageSquare },
+          { id: 'reviews', label: isAr ? 'التقييمات' : 'Reviews', icon: Star },
+          { id: 'cliq', label: isAr ? 'إعدادات الكليك' : 'CliQ Settings', icon: KeyRound },
+          { id: 'staff', label: isAr ? 'الإداريين والعملاء' : 'Admins & Staff', icon: Users },
+          { id: 'settings', label: isAr ? 'الشعار والسياسات' : 'Logo & Policies', icon: Settings },
+        ];
+
+        const filteredAdminGames = db.products.filter((p) => {
+          const q = adminGameSearch.toLowerCase();
+          const matchSearch = !q || p.title.toLowerCase().includes(q) || p.titleAr.toLowerCase().includes(q);
+          const matchStock =
+            adminGameStockFilter === 'all' ||
+            (adminGameStockFilter === 'in_stock' && p.inStock) ||
+            (adminGameStockFilter === 'out_of_stock' && !p.inStock);
+          return matchSearch && matchStock;
+        });
+
+        const filteredAdminOffers = db.products.filter((p) => {
+          const q = offerSearch.toLowerCase();
+          const matchSearch = !q || p.title.toLowerCase().includes(q) || p.titleAr.toLowerCase().includes(q);
+          if (!matchSearch) return false;
+          if (offerFilter === 'active') return isOfferActive(p);
+          if (offerFilter === 'expired') return isOfferExpired(p);
+          return isOfferActive(p) || isOfferExpired(p);
+        });
+
+        const activeAdminChat = db.supportChats.find((c) => c.customerEmail === selectedChatEmail) || db.supportChats[0] || null;
+
+        return (
+          <div className={`min-h-screen ${bgMain}`}>
+            <div className={`sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b px-6 py-3 backdrop-blur-md ${bgHeader}`}>
+              <div className="flex items-center gap-4">
+                <BrandLogo size="sm" customLogo={db.settings.customLogo} />
+                <span className="rounded-lg bg-[#2563EB]/20 px-3 py-1 text-xs font-bold text-[#3B82F6]">
+                  {currentUser.email} • {currentUser.adminRole || 'Admin'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={() => setTheme(isDark ? 'light' : 'dark')} className={`rounded-lg border p-2 ${bgCard}`}>
+                  {isDark ? <Sun className="h-4 w-4 text-amber-300" /> : <Moon className="h-4 w-4" />}
+                </button>
+                <button onClick={() => setView('home')} className="rounded-lg border border-[#3B82F6]/40 px-3 py-1.5 text-xs font-bold text-[#3B82F6]">
+                  {isAr ? 'معاينة المتجر' : 'View Store'}
+                </button>
+                <button onClick={handleLogout} className="flex items-center gap-1 rounded-lg bg-red-500/20 px-3 py-1.5 text-xs font-bold text-red-400">
+                  <LogOut className="h-3.5 w-3.5" /> {isAr ? 'خروج' : 'Logout'}
+                </button>
+              </div>
+            </div>
+            <div className="mx-auto flex max-w-[1600px] flex-col md:flex-row">
+              <aside className={`w-full shrink-0 border-b p-4 md:min-h-[calc(100vh-64px)] md:w-64 md:border-b-0 md:border-e ${isDark ? 'border-[#2563EB]/20 bg-[#0A162E]/60' : 'border-slate-200 bg-white'}`}>
+                <nav className="flex gap-1 overflow-x-auto md:flex-col">
+                  {tabs.map((t) => {
+                    const Icon = t.icon;
+                    return (
+                      <button
+                        key={t.id}
+                        onClick={() => setAdminTab(t.id)}
+                        className={`flex shrink-0 items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+                          adminTab === t.id ? 'bg-[#2563EB] text-white' : `${textMuted} hover:bg-[#2563EB]/10`
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                        <span>{t.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+              </aside>
+              <main className="flex-1 p-6">
+                {adminTab === 'overview' && (
+                  <div className="space-y-6">
+                    <h1 className="text-2xl font-black">{isAr ? 'نظرة عامة على المتجر' : 'Dashboard Overview'}</h1>
+                    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                      {[
+                        { label: isAr ? 'الإيرادات المؤكدة' : 'Confirmed Revenue', val: formatJOD(totalRevenue) },
+                        { label: isAr ? 'طلبات بانتظار المراجعة' : 'Pending CliQ', val: pendingCount },
+                        { label: isAr ? 'العملاء المسجلين' : 'Registered Users', val: db.customers.length },
+                        { label: isAr ? 'الألعاب المتوفرة' : 'Available Games', val: db.products.filter((p) => p.inStock).length },
+                      ].map((kpi, i) => (
+                        <div key={i} className={`rounded-2xl border p-5 ${bgCard}`}>
+                          <p className={`text-xs ${textMuted}`}>{kpi.label}</p>
+                          <p className="mt-2 text-2xl font-black text-[#3B82F6]">{kpi.val}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {adminTab === 'products' && (
+                  <div className="space-y-6">
+                    <div className={`rounded-2xl border p-6 ${bgCard}`}>
+                      <h2 className="mb-3 text-lg font-black">{isAr ? 'إضافة لعبة جديدة' : 'Add Game'}</h2>
+                      <div className="grid gap-3 md:grid-cols-3">
+                        <input value={newGameTitle} onChange={(e) => setNewGameTitle(e.target.value)} placeholder={isAr ? 'اسم اللعبة' : 'Game Title'} className={`rounded-xl border px-3 py-2 text-sm ${inputCls}`} />
+                        <select value={newGameCategory} onChange={(e) => setNewGameCategory(e.target.value)} className={`rounded-xl border px-3 py-2 text-sm font-bold ${inputCls}`}>
+                          {db.categories.map((c) => <option key={c.id} value={c.id}>{c.icon} {isAr ? c.nameAr : c.nameEn}</option>)}
+                        </select>
+                        <input type="number" step="0.01" value={newGamePrice} onChange={(e) => setNewGamePrice(e.target.value)} placeholder={isAr ? 'السعر (JOD)' : 'Price'} className={`rounded-xl border px-3 py-2 text-sm ${inputCls}`} />
+                        <button onClick={handleAddGame} className="rounded-xl bg-[#2563EB] px-4 py-2 text-sm font-black text-white">{isAr ? 'إضافة اللعبة' : 'Add Game'}</button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {adminTab === 'orders' && (
+                  <div className="space-y-3">
+                    {db.orders.map((ord) => (
+                      <div key={ord.id} className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-4 ${bgCard}`}>
+                        <div>
+                          <span className="font-mono font-bold text-[#3B82F6]">{ord.id}</span>
+                          <span className="mx-2 text-sm font-bold">{ord.customerName}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-black">{formatJOD(ord.total)}</span>
+                          {ord.status === 'pending_cliq' && (
+                            <>
+                              <button onClick={() => verifyOrderPayment(ord.id, 'accept')} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-black text-white">{isAr ? 'قبول' : 'Accept'}</button>
+                              <button onClick={() => verifyOrderPayment(ord.id, 'reject')} className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-black text-white">{isAr ? 'رفض' : 'Reject'}</button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </main>
+            </div>
+          </div>
+        );
+      };
+
+      if (view === 'admin') {
+        return (
+          <div dir={isAr ? 'rtl' : 'ltr'} className={`min-h-screen ${bgMain}`}>
+            <style>{globalStyles}</style>
+            {renderAdminDashboard()}
+          </div>
+        );
+      }
+
+      const activeFeatured = featuredProducts[featuredIdx] || db.products[0];
+      const isCartFreeByPoints = cartSummary.total === 0 && (redeemPointsActive || cartSummary.pointsUsed > 0);
+
+      return (
+        <div dir={isAr ? 'rtl' : 'ltr'} className={`relative min-h-screen transition-colors duration-300 ${bgMain}`}>
+          <style>{globalStyles}</style>
+          <div className="relative z-10 overflow-hidden border-b border-[#2563EB]/30 bg-gradient-to-r from-[#0A162E] via-[#102A5C] to-[#0A162E] py-2 text-xs font-bold text-[#93C5FD]">
+            <div className="animate-marquee whitespace-nowrap">
+              <span className="mx-8">{isAr ? db.settings.tickerAr : db.settings.tickerEn}</span>
+              <span className="mx-8">{isAr ? db.settings.tickerAr : db.settings.tickerEn}</span>
+            </div>
+          </div>
+          <header className={`sticky top-0 z-40 border-b backdrop-blur-xl ${bgHeader}`}>
+            <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+              <div className="flex items-center gap-4">
+                <button onClick={() => setView('home')}><BrandLogo customLogo={db.settings.customLogo} /></button>
+                <nav className="hidden items-center gap-4 text-sm font-bold lg:flex">
+                  <button onClick={() => setView('home')}>{isAr ? 'الرئيسية' : 'Home'}</button>
+                  <button onClick={() => setView('store')}>{isAr ? 'المتجر' : 'Store'}</button>
+                  <button onClick={() => setView('account')}>{isAr ? 'حسابي وطلباتي' : 'Account'}</button>
+                </nav>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs font-black text-amber-400">{currentUser.points} PTS</span>
+                {isAdminUser && <button onClick={() => setView('admin')} className="rounded-xl bg-[#102A5C] px-3 py-2 text-xs font-bold text-[#93C5FD]">Admin</button>}
+                <button onClick={handleLogout} className="rounded-xl bg-red-500/15 px-3 py-2 text-xs font-bold text-red-400"><LogOut className="h-3.5 w-3.5" /></button>
+                <button onClick={() => setView('cart')} className="relative rounded-xl bg-[#2563EB] px-3 py-2 text-xs font-black text-white">
+                  <ShoppingCart className="h-4 w-4" />
+                  {cartSummary.itemCount > 0 && <span className="absolute -end-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px] font-black text-[#050C1A]">{cartSummary.itemCount}</span>}
+                </button>
+              </div>
+            </div>
+          </header>
+          {view === 'home' && (
+            <main className="mx-auto max-w-7xl space-y-12 px-4 py-10">
+              <section className="text-center">
+                <h1 className="text-4xl font-black sm:text-5xl">{isAr ? 'فور قيمز ستور' : '4GAMES STORE'}</h1>
+                <p className={`mt-3 ${textMuted}`}>{isAr ? db.settings.heroSubtitleAr : db.settings.heroSubtitleEn}</p>
+                <div className="mt-6 flex justify-center gap-3">
+                  <button onClick={() => setView('store')} className="rounded-xl bg-[#2563EB] px-7 py-3 text-sm font-black text-white">{isAr ? 'ابدأ الآن' : 'Start Now'}</button>
+                </div>
+              </section>
+              <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{db.products.slice(0, 8).map(renderGameCard)}</section>
+            </main>
+          )}
+          {view === 'store' && (
+            <div className="mx-auto max-w-7xl px-4 py-10">
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-3xl font-black">{isAr ? 'متجر الألعاب' : 'Store'} ({filteredProducts.length})</h1>
+                <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={isAr ? 'ابحث...' : 'Search...'} className={`rounded-xl border px-4 py-2 text-sm ${inputCls}`} />
+              </div>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{filteredProducts.map(renderGameCard)}</div>
+            </div>
+          )}
+          {view === 'account' && (
+            <div className="mx-auto max-w-5xl space-y-6 px-4 py-10">
+              <div className={`rounded-3xl border p-6 ${bgCard}`}>
+                <h1 className="text-2xl font-black">{currentUser.name}</h1>
+                <p className={`text-sm ${textMuted}`}>{currentUser.email} • {currentUser.points} PTS</p>
+              </div>
+            </div>
+          )}
+          {view === 'cart' && (
+            <div className="mx-auto max-w-5xl space-y-6 px-4 py-10">
+              <h1 className="text-3xl font-black">{isAr ? 'السلة' : 'Cart'}</h1>
+              {cart.length === 0 ? (
+                <p className={textMuted}>{isAr ? 'السلة فارغة.' : 'Cart is empty.'}</p>
+              ) : (
+                <div className={`space-y-4 rounded-2xl border p-6 ${bgCard}`}>
+                  {cart.map((it) => {
+                    const p = db.products.find((pr) => pr.id === it.productId);
+                    if (!p) return null;
+                    return (
+                      <div key={p.id} className="flex items-center justify-between">
+                        <span>{isAr ? p.titleAr : p.title} × {it.qty}</span>
+                        <span className="font-bold text-[#3B82F6]">{formatJOD(getEffectivePrice(p) * it.qty)}</span>
+                      </div>
+                    );
+                  })}
+                  <button onClick={completeOrder} className="w-full rounded-xl bg-[#2563EB] py-3 text-sm font-black text-white">
+                    {isAr ? `إتمام الطلب (${formatJOD(cartSummary.total)})` : `Checkout (${formatJOD(cartSummary.total)})`}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {selectedProduct && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+              <div className={`w-full max-w-lg rounded-3xl border p-6 ${bgCard}`}>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-black">{isAr ? selectedProduct.titleAr : selectedProduct.title}</h2>
+                  <button onClick={() => setSelectedProduct(null)}><X className="h-5 w-5" /></button>
+                </div>
+                <p className={`mt-2 text-sm ${textMuted}`}>{isAr ? selectedProduct.descAr : selectedProduct.descEn}</p>
+                <div className="mt-5 flex gap-2">
+                  <button onClick={() => { addToCart(selectedProduct); setSelectedProduct(null); }} className="flex-1 rounded-xl bg-[#2563EB] py-2.5 text-sm font-black text-white">{isAr ? 'أضف للسلة' : 'Add to Cart'}</button>
+                  <button onClick={() => buyWithPoints(selectedProduct)} className="rounded-xl border border-amber-400/60 bg-amber-500/15 px-4 py-2.5 text-sm font-black text-amber-400">{selectedProduct.pointsCost} PTS</button>
+                </div>
+              </div>
+            </div>
+          )}
+          {cliqGatewayOrder && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+              <div className={`w-full max-w-md rounded-3xl border p-6 ${bgCard}`}>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-black">{isAr ? 'دفع CliQ' : 'CliQ Payment'}</h2>
+                  <button onClick={() => setCliqGatewayOrder(null)}><X className="h-5 w-5" /></button>
+                </div>
+                <p className={`mt-2 text-sm ${textMuted}`}>{cliqCfg.cliqAlias} • {formatJOD(cliqGatewayOrder.total)}</p>
+                <div className="mt-4 flex gap-2">
+                  <input value={transferRefInput} onChange={(e) => setTransferRefInput(e.target.value)} placeholder={isAr ? 'رقم الحوالة' : 'Ref #'} className={`flex-1 rounded-xl border px-3 py-2 text-xs ${inputCls}`} />
+                  <button onClick={submitTransferRef} className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white">{isAr ? 'إرسال' : 'Send'}</button>
+                </div>
+              </div>
+            </div>
+          )}
+          {credentialsModalOrder && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+              <div className={`w-full max-w-md rounded-3xl border p-6 ${bgCard}`}>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-black text-emerald-400">{isAr ? 'بيانات الحساب' : 'Credentials'}</h2>
+                  <button onClick={() => setCredentialsModalOrder(null)}><X className="h-5 w-5" /></button>
+                </div>
+                <div className="mt-4 space-y-2 text-sm">
+                  {credentialsModalOrder.items.map((it, i) => (
+                    <div key={i} className="rounded-xl bg-black/20 p-3">
+                      <p className="font-bold">{isAr ? it.titleAr || it.title : it.title}</p>
+                      <p className="font-mono text-xs">{it.accountEmail}</p>
+                      <p className="font-mono text-xs text-amber-400">{it.accountPassword}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          <footer className={`mt-16 border-t px-4 py-6 text-center text-xs ${isDark ? 'border-[#2563EB]/20 bg-[#050C1A]/80 text-[#94A3B8]' : 'border-slate-200 bg-white text-slate-600'}`}>
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+              <span>4GAMES STORE • {isAr ? 'جاهز لـ GitHub Pages' : 'GitHub Pages Ready'}</span>
+              <span>{isAr ? 'الدعم الفني:' : 'Support:'} {db.settings.whatsapp}</span>
+            </div>
+          </footer>
+          {notification && (
+            <div className="fixed start-1/2 top-20 z-50 -translate-x-1/2 rounded-xl bg-[#2563EB] px-5 py-2.5 text-xs font-black text-white shadow-2xl">
+              {notification.msg}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
